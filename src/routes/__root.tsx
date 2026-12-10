@@ -2,7 +2,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-r
 import { storyTitle } from '../story/poem'
 
 const siteUrl = 'https://teswa-elkoun.sulejman.dev/'
-const description = 'تسوى الكون حكاية حبّ من تسعة مشاهد ورقية. اسحب لتحت واتبع الخيط الدهبي من أول نجمة لآخر كلمة عالشرفة.'
+const description = 'لو سألوني مين بتسوى الكون، ما بطوّل بالجواب. رنيم'
 const coverUrl = new URL('teswa-elkoun-cover.jpg', siteUrl).href
 const coverAlt = 'حبيبان على الشرفة عند الغروب، وفوقهما خيط دهبي يرسم علامة اللانهاية.'
 
