@@ -1,0 +1,15 @@
+[mcp_servers.tanstack]
+url = "https://tanstack.com/mcp"
+
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"
+
+[mcp_servers.gsap]
+command = "cmd.exe"
+args = ["/d", "/c", "npx", "--yes", "--ignore-scripts", "@osaidrajput9/gsap-mcp@2.0.5"]
+startup_timeout_sec = 90
+
+[mcp_servers.playwright]
+command = "cmd.exe"
+args = ["/d", "/c", "npx", "--yes", "--ignore-scripts", "@playwright/mcp@0.0.86", "--browser", "msedge", "--isolated", "--headless"]
+startup_timeout_sec = 90

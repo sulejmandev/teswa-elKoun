@@ -1,0 +1,138 @@
+import { expect, test } from '@playwright/test'
+
+async function openFilm(page) {
+  await page.goto('/')
+  await expect(page.locator('.story')).toHaveAttribute('data-mode', 'film')
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready)
+}
+
+async function pose(page, offset) {
+  return page.evaluate(async (y) => {
+    scrollTo({ top: y, behavior: 'instant' })
+    // Native scroll, the GSAP update and the coalesced theatre paint run in frame order.
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+    const thumb = document.createElement('canvas')
+    thumb.width = 36
+    thumb.height = 24
+    const ctx = thumb.getContext('2d')
+    ctx.drawImage(document.querySelector('.world'), 0, 0, 36, 24)
+    const verse = [...document.querySelectorAll('.verse')].find(p => getComputedStyle(p).visibility === 'visible')
+    return {
+      picture: thumb.toDataURL(),
+      words: verse ? [...verse.children].map(span => span.style.opacity) : [],
+      line: verse?.textContent.trim() || '',
+      cue: !document.querySelector('.scroll-cue').hidden,
+    }
+  }, offset)
+}
+
+async function stops(page) {
+  return page.evaluate(async () => {
+    const { scenes } = await import('/src/story/engine/world.js')
+    const { prepareRoutes, release } = await import('/src/story/engine/path.js')
+    const { makeTimeline, scrollAtPosition } = await import('/src/story/engine/scroll.js')
+    const data = scenes.map((s, index) => ({ ...s, index }))
+    prepareRoutes(data)
+    const stage = document.querySelector('.stage')
+    const { width, height } = stage.getBoundingClientRect()
+    const stable = parseFloat(getComputedStyle(stage, '::before').height)
+    const timeline = makeTimeline(data, { width, height: stable, portrait: width / height < 1.1 }, stable)
+    const points = []
+    const add = (position, tag, index) => points.push({
+      y: Math.round(scrollAtPosition(timeline, position)), tag, index,
+    })
+    for (const s of data) {
+      add(s.index, 'entry', s.index)
+      add(s.index + .14, 'words', s.index)
+      add(s.index + s.contact, 'contact', s.index)
+      add(s.index + (s.contact + s.finish) / 2, 'drawing', s.index)
+      add(s.index + (s.index === 8 ? 1 : release), 'complete', s.index)
+      if (s.bridge) for (const u of [.01, .25, .50, .75, .99]) {
+        add(s.index + release + (1 - release) * u, 'bridge', s.index)
+      }
+    }
+    for (const u of [.16, .40, .68, .96, 1]) add(data.length + u, 'signature', data.length)
+    return points
+  })
+}
+
+for (const viewport of [{ width: 320, height: 650 }, { width: 390, height: 752 }, { width: 1440, height: 900 }]) {
+  test(`reversible nine-scene journey at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const errors = []
+    page.on('pageerror', e => errors.push(e.message))
+    await openFilm(page)
+    const points = await stops(page)
+    const lines = await page.locator('.poem figcaption').allTextContents()
+    const forward = []
+    for (const point of points) {
+      const frame = await pose(page, point.y)
+      forward.push(frame)
+      if (point.tag === 'complete') {
+        expect(frame.line).toBe(lines[point.index])
+        expect(frame.words.every(value => Number(value) > .99)).toBe(true)
+      }
+    }
+    expect(forward[0].cue).toBe(true)
+    expect(forward.at(-1).cue).toBe(false)
+    const closing = forward.slice(-5)
+    expect(closing.at(-1).line).toBe('')
+    expect(closing.at(-1).picture).toBe(closing.at(-2).picture)
+    expect(new Set(closing.map(frame => frame.picture)).size).toBe(4)
+    expect(new Set(forward.map(f => f.picture)).size).toBeGreaterThan(70)
+    for (let i = points.length - 1; i >= 0; i--) {
+      const back = await pose(page, points[i].y)
+      expect(back, `scene ${points[i].index + 1} ${points[i].tag} at ${points[i].y}px`).toEqual(forward[i])
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(errors).toEqual([])
+  })
+}
+
+test('holds a paused frame and keeps the verse across rotation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 752 })
+  await openFilm(page)
+  const wing = (await stops(page)).find(p => p.index === 5 && p.tag === 'drawing')
+  const first = await pose(page, wing.y)
+  await page.waitForTimeout(250)
+  expect(await pose(page, wing.y)).toEqual(first)
+  await page.setViewportSize({ width: 752, height: 390 })
+  await expect(page.locator('.verse:visible')).toHaveText(first.line)
+  await expect.poll(async () => page.locator('.verse:visible span').evaluateAll(spans => spans.map(s => s.style.opacity))).toEqual(first.words)
+})
+
+test('all nine completed scenes are readable with reduced motion and on a live preference change', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await expect(page.locator('.story')).toHaveAttribute('data-mode', 'stills')
+  await expect(page.locator('.journey')).toBeHidden()
+  await expect(page.locator('.signature-credit strong')).toHaveText('SULEJMAN.dev')
+  await expect(page.locator('.signature-credit span')).toHaveText('Powered by')
+  const images = page.locator('.poem img')
+  await expect(images).toHaveCount(9)
+  for (const image of await images.all()) {
+    await image.scrollIntoViewIfNeeded()
+    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBe(800)
+  }
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(page.locator('.story')).toHaveAttribute('data-mode', 'film')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.poem figure').last()).toBeVisible()
+})
+
+test('complete illustrated poem with JavaScript disabled', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false })
+  try {
+    await page.goto(baseURL)
+    await expect(page.locator('.journey')).toBeHidden()
+    await expect(page.locator('figcaption')).toHaveCount(9)
+    await expect(page.locator('.signature-credit')).toBeVisible()
+    const size = await page.locator('.poem').boundingBox()
+    expect(size.width).toBeGreaterThan(300)
+    expect(size.height).toBeGreaterThan(1000)
+  } finally {
+    await page.close()
+  }
+})
+
