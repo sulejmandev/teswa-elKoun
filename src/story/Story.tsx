@@ -1,6 +1,6 @@
 import { Fragment, useRef, type CSSProperties } from 'react'
 import { useGSAP } from '@gsap/react'
-import { creditLines, verses, pigments } from './poem'
+import { creditLines, verses, pigments, storyTitle } from './poem'
 import { StoryMusic } from './StoryMusic'
 import './story.css'
 
@@ -42,7 +42,7 @@ export function Story() {
   }, { scope: root })
 
   return (
-    <main ref={root} className="story" data-mode="loading" aria-label="خيط من نور">
+    <main ref={root} className="story" data-mode="loading" aria-label={storyTitle}>
       <StoryMusic />
       <div className="journey" aria-hidden="true">
         <div className="stage">
@@ -67,7 +67,7 @@ export function Story() {
           </p>
         </div>
       </div>
-      <section className="poem" aria-label="خيط من نور">
+      <section className="poem" aria-label={storyTitle}>
         {verses.map((line, index) => (
           <figure key={line}>
             <img src={`/stills/${index + 1}.webp`} alt="" width="800" height="440" loading="lazy" />

@@ -1,3 +1,4 @@
+export const storyTitle = 'تسوى الكون'
 export const creditLines = ['Powered by', 'SULEJMAN.dev'] as const
 
 export const verses = [
