@@ -121,6 +121,31 @@ test('all nine completed scenes are readable with reduced motion and on a live p
   await expect(page.locator('.poem figure').last()).toBeVisible()
 })
 
+test('music loads on request and can pause and resume in place', async ({ page }) => {
+  const requests = []
+  page.on('request', request => {
+    if (request.url().endsWith('.mp3')) requests.push(request.url())
+  })
+  await openFilm(page)
+  const control = page.getByRole('button', { name: 'موسيقى الحكاية' })
+  const track = page.locator('audio')
+  await expect(control).toHaveAttribute('aria-pressed', 'false')
+  expect(requests).toHaveLength(0)
+  await control.click()
+  await expect(control).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => track.evaluate(a => a.currentTime)).toBeGreaterThan(.1)
+  expect(await track.evaluate(a => a.loop && a.duration > 50)).toBe(true)
+  await control.click()
+  await expect(control).toHaveAttribute('aria-pressed', 'false')
+  const paused = await track.evaluate(a => a.currentTime)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.story')).toHaveAttribute('data-mode', 'stills')
+  expect(await track.evaluate(a => a.currentTime)).toBe(paused)
+  await control.focus()
+  await page.keyboard.press('Space')
+  await expect.poll(() => track.evaluate(a => a.currentTime)).toBeGreaterThan(paused + .1)
+})
+
 test('complete illustrated poem with JavaScript disabled', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ javaScriptEnabled: false })
   try {

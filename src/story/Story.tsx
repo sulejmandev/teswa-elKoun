@@ -1,6 +1,7 @@
 import { Fragment, useRef, type CSSProperties } from 'react'
 import { useGSAP } from '@gsap/react'
 import { creditLines, verses, pigments } from './poem'
+import { StoryMusic } from './StoryMusic'
 import './story.css'
 
 export function Story() {
@@ -42,6 +43,7 @@ export function Story() {
 
   return (
     <main ref={root} className="story" data-mode="loading" aria-label="خيط من نور">
+      <StoryMusic />
       <div className="journey" aria-hidden="true">
         <div className="stage">
           <canvas className="world" />
@@ -77,7 +79,7 @@ export function Story() {
           <strong>{creditLines[1]}</strong>
         </footer>
       </section>
-      <noscript><style>{'.story .journey{display:none}.story[data-mode] .poem{position:static;width:auto;height:auto;margin:auto;clip-path:none;white-space:normal;overflow:visible}.story[data-mode] .poem img{display:block}'}</style></noscript>
+      <noscript><style>{'.story .journey,.story .music-toggle{display:none}.story[data-mode] .poem{position:static;width:auto;height:auto;margin:auto;clip-path:none;white-space:normal;overflow:visible}.story[data-mode] .poem img{display:block}'}</style></noscript>
     </main>
   )
 }
