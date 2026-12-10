@@ -90,6 +90,37 @@ for (const viewport of [{ width: 320, height: 650 }, { width: 390, height: 752 }
   })
 }
 
+test.describe('touch viewport', () => {
+  test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 390, height: 752 } })
+
+  test('streams the artwork and keeps the scroll position during a toolbar resize', async ({ page }) => {
+    const plates = new Set()
+    page.on('request', request => {
+      const match = new URL(request.url()).pathname.match(/^\/paper\/(\d+)\.webp$/)
+      if (match) plates.add(Number(match[1]))
+    })
+    await openFilm(page)
+    expect([...plates]).toEqual([1])
+    const points = await stops(page)
+    const wings = points.find(p => p.index === 5 && p.tag === 'drawing')
+    await pose(page, wings.y)
+    await page.waitForLoadState('networkidle')
+    expect(plates.has(6)).toBe(true)
+    expect(plates.has(9)).toBe(false)
+    const before = await page.locator('.world').evaluate(canvas => [canvas.height, scrollY])
+    // Change only the dynamic stage height, as Safari does while its address bar retracts.
+    await page.locator('.stage').evaluate(stage => { stage.style.height = 'calc(100dvh - 58px)' })
+    await expect.poll(() => page.locator('.stage').evaluate(stage => stage.clientHeight)).toBe(694)
+    expect(await page.locator('.world').evaluate(canvas => [canvas.height, scrollY])).toEqual(before)
+    await page.locator('.stage').evaluate(stage => stage.style.removeProperty('height'))
+    const frame = await pose(page, wings.y)
+    await pose(page, points.at(-1).y)
+    await page.waitForLoadState('networkidle')
+    expect(plates.has(9)).toBe(true)
+    expect(await pose(page, wings.y)).toEqual(frame)
+  })
+})
+
 test('holds a paused frame and keeps the verse across rotation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 752 })
   await openFilm(page)

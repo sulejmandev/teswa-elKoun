@@ -66,21 +66,25 @@ function fallback(ctx,scene,lamp,acting,pigment) {
   ctx.fillStyle=light;ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation="source-over";
 }
 
-export async function makeMaterial() {
+export function makeMaterial(pixelScale = 1) {
   const surface = document.createElement("canvas");
-  surface.width = W;
-  surface.height = H;
+  surface.width = Math.round(W * pixelScale);
+  surface.height = Math.round(H * pixelScale);
   const ctx = surface.getContext("2d");
-  let gpu;
-  try {
-    const { createPaperPass } = await import("./pixi-light.js");
-    gpu = await createPaperPass(W, H);
-  } catch {
-    // The original textured-triangle rendering also supports software-only devices.
-  }
+  ctx.scale(surface.width / W, surface.height / H);
+  let gpu, disposed = false;
+  // The first swipe can use the Canvas renderer while the GPU module and pipeline warm up.
+  const ready = import("./pixi-light.js")
+    .then(({ createPaperPass }) => disposed ? null : createPaperPass(surface.width, surface.height))
+    .then(pass => {
+      if (disposed) pass?.destroy();
+      else gpu = pass;
+    })
+    .catch(() => { /* Keep the Canvas 2D material. */ });
   return {
+    ready,
     get backend() { return gpu ? "pixi-webgl" : "canvas2d"; },
-    destroy() { gpu?.destroy(); gpu = null; },
+    destroy() { disposed = true; gpu?.destroy(); gpu = null; },
     paint(scene, phase, tip, acting, pigment) {
       const lamp = lighting(scene, phase, tip);
       let lit;

@@ -46,8 +46,9 @@ function drawCuts(pen,s,t,layers){
 export function drawEntrance(pen,s,t,layers){
   if(s.cutShadow)drawCuts(pen,s,t,layers);
 }
-export function makeAssembly(){
-  const sheet=surface(W,H),pen=sheet.getContext("2d");
+export function makeAssembly(scale=1){
+  const sheet=surface(Math.round(W*scale),Math.round(H*scale)),pen=sheet.getContext("2d");
+  pen.scale(sheet.width/W,sheet.height/H);
   return (s,t)=>{
     if(t>=s.settled) return s.art;
     pen.fillStyle='#25252e';pen.fillRect(0,0,W,H);
@@ -66,8 +67,7 @@ const subjects=[
   [3,6,7,8,9,10,11,12],[4,5,6,7,8,9,10,11],[4,5,6,7,8,9,10,11],
   [1,2,3,4,5,6,7,8,9],[4,5,6,7,8,9,11]
 ];
-const depthCache=new WeakMap();
-export function splitDepth(s){
+export function splitDepth(s,depthCache){
   if(depthCache.has(s))return depthCache.get(s);
   if(!s.art.naturalWidth||!s.back.naturalWidth||!s.cutShadow)return null;
   const mask=surface(W,H),p=mask.getContext("2d");
@@ -79,7 +79,12 @@ export function splitDepth(s){
   ground.drawImage(s.art,0,0);ground.globalCompositeOperation="destination-out";ground.drawImage(mask,0,0);
   ground.globalCompositeOperation="destination-over";ground.drawImage(s.back,0,0);
   const depth={mask,back};depthCache.set(s,depth);
-
+  if(depthCache.size>2){
+    const oldest=depthCache.keys().next().value;
+    const layer=depthCache.get(oldest);
+    layer.mask.width=layer.back.width=0;
+    depthCache.delete(oldest);
+  }
   return depth;
 }
 

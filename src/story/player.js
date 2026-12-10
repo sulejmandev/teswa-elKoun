@@ -18,6 +18,7 @@ export async function mountPlayer(root, signal) {
   const words = paragraphs.map(p => [...p.querySelectorAll('span')])
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) throw new Error('Canvas 2D is unavailable')
+  const touch = matchMedia('(pointer: coarse)').matches
 
   const clock = { position: 0 }
   let queued = 0
@@ -27,6 +28,7 @@ export async function mountPlayer(root, signal) {
   let stableHeight = 0
   let renderer
   let drawSignature
+  let signatureStart
   let observer
   let lastIndex = -1
 
@@ -40,9 +42,12 @@ export async function mountPlayer(root, signal) {
     const { scenes, draw } = renderer
     const signatureProgress = clamp(clock.position - scenes.length)
     const frame = shotAt(scenes, Math.min(clock.position, scenes.length))
-    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
+    ctx.setTransform(canvas.width / view.width, 0, 0, canvas.height / view.height, 0, 0)
     const camera = draw(ctx, scenes, frame, view, signatureProgress === 0)
-    if (signatureProgress > 0) drawSignature(ctx, signatureProgress)
+    if (signatureProgress > 0) {
+      drawSignature ??= makeSignature(view, signatureStart)
+      drawSignature(ctx, signatureProgress)
+    }
     const { i, t, scene } = frame
     const cueOpacity = 1 - ease(.024, .09, clock.position)
     cue.hidden = cueOpacity === 0
@@ -80,29 +85,39 @@ export async function mountPlayer(root, signal) {
     if (signal.aborted) return
     const { width, height } = stage.getBoundingClientRect()
     if (!width || !height) return
-    const dpr = Math.min(window.devicePixelRatio, 1.7)
+    const dpr = Math.min(window.devicePixelRatio, touch ? 1.25 : 1.7)
     const stable = parseFloat(getComputedStyle(stage, '::before').height) || height
     if (view?.width === width && view.height === height && view.dpr === dpr && stable === stableHeight) return
+    const chromeResize = touch && view?.width === width && stable === stableHeight && view.dpr === dpr
     const previous = timeline ? clock.position : null
     const previousScroll = window.scrollY
-    driver?.scrollTrigger?.kill()
-    driver?.kill()
     stableHeight = stable
     view = { width, height, dpr, portrait: width / height < 1.1 }
-    canvas.width = Math.round(width * dpr)
-    canvas.height = Math.round(height * dpr)
+    const bufferWidth = Math.round(width * dpr)
+    const bufferHeight = Math.round((touch ? stable : height) * dpr)
+    if (canvas.width !== bufferWidth) canvas.width = bufferWidth
+    if (canvas.height !== bufferHeight) canvas.height = bufferHeight
     const { scenes } = renderer
     const opening = shotAt(scenes, 0)
     const tip = project(worldRig(opening.scene, framing(opening.scene, 0, view)), opening.point)
     const ending = shotAt(scenes, scenes.length)
     const lastCamera = worldRig(ending.scene, framing(ending.scene, ending.t, view))
-    drawSignature = makeSignature(view, project(lastCamera, ending.point))
+    drawSignature = null
+    signatureStart = project(lastCamera, ending.point)
     cue.style.setProperty('--opening-x', `${tip.x}px`)
     cue.style.setProperty('--opening-y', `${tip.y}px`)
 
+    if (chromeResize) {
+      // Safari's collapsing toolbar changes 100dvh during a native swipe.
+      // The stable scroll budget is still valid; leave the user's momentum alone.
+      schedulePaint()
+      return
+    }
+    driver?.scrollTrigger?.kill()
+    driver?.kill()
     timeline = makeTimeline(scenes, { ...view, height: stable }, stable)
     const distance = Math.ceil(timeline.total)
-    journey.style.height = `${height + distance}px`
+    journey.style.height = `calc(100dvh + ${distance}px)`
     clock.position = 0
     driver = gsap.timeline({ paused: true, defaults: { ease: 'none' }, onUpdate: schedulePaint })
     for (const leg of timeline.legs) {
@@ -134,7 +149,7 @@ export async function mountPlayer(root, signal) {
     paragraphs.forEach(p => { p.style.visibility = 'hidden' })
   }, { once: true })
 
-  renderer = await createRenderer(schedulePaint, signal)
+  renderer = await createRenderer(schedulePaint, signal, { materialScale: touch ? .55 : 1, streamScenes: touch })
   if (signal.aborted) {
     renderer?.destroy()
     return

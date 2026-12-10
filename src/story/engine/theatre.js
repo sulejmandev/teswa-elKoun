@@ -130,20 +130,24 @@ export function tipKnot(ctx,p,charge,ink){
   ctx.restore();
 }
 
-export function createTheatre(material,cast,getRevision){
-  const sheet=surface(W,H), pen=sheet.getContext("2d"), assemble=makeAssembly(),portrait=makePortrait();
-  const silhouette=surface(W,H),cutPen=silhouette.getContext("2d");
+export function createTheatre(material,cast,getRevision,scale=1){
+  const width=Math.round(W*scale),height=Math.round(H*scale);
+  const sheet=surface(width,height), pen=sheet.getContext("2d"), assemble=makeAssembly(scale),portrait=makePortrait();
+  const depthCache=new Map();
+  const silhouette=surface(width,height),cutPen=silhouette.getContext("2d");
+  pen.scale(width/W,height/H);
+  cutPen.scale(width/W,height/H);
   function parts(scene,phase,rig,kind){
     pen.clearRect(0,0,W,H);
     if(!scene.art.naturalWidth)return sheet;
     const pose=acting(scene,phase), tip=localTip(scene,phase);
-    const depth=kind==="whole"?null:splitDepth(scene);
+    const depth=kind==="whole"?null:splitDepth(scene,depthCache);
     if(kind==="subject"&&!depth)return sheet;
     const pigment=kind==="background" && depth
       ? (phase>0?depth.back:scene.back)
       : assemble(scene,phase);
     const {surface:lit,lamp}=material.paint(scene,Math.max(0,phase),tip,pose,pigment);
-    pen.clearRect(0,0,W,H);pen.drawImage(lit,0,0);
+    pen.drawImage(lit,0,0,W,H);
     if(kind==="background")return sheet;
     if(kind==="subject" && depth){
       pen.globalCompositeOperation="destination-in";pen.drawImage(depth.mask,0,0);pen.globalCompositeOperation="source-over";
@@ -174,7 +178,7 @@ export function createTheatre(material,cast,getRevision){
     }
     projectPlate(ctx,sheet,rig);
   }
-  const distant=surface(W,H),nearby=surface(W,H);
+  const distant=surface(width,height),nearby=surface(width,height);
   function entrance(scene,phase,rig){
     const shot=parts(scene,phase,rig,"whole");
     for(const [layer,cuts] of [[distant,scene.farCuts],[nearby,scene.nearCuts]]){
@@ -182,7 +186,7 @@ export function createTheatre(material,cast,getRevision){
       const g=layer.getContext("2d");
       g.clearRect(0,0,W,H);g.drawImage(shot,0,0);
       g.globalCompositeOperation="destination-in";g.drawImage(silhouette,0,0);
-      if(rig.portrait)g.drawImage(portrait.mask,0,0);
+      if(rig.portrait)g.drawImage(portrait.mask,0,0,width,height);
       g.globalCompositeOperation="source-over";
     }
     return {distant,nearby};

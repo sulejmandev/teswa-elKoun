@@ -12,10 +12,17 @@ void main() {
 // The mesh is the whole registered 1000 × 500 sheet. Both the pigment and its
 // relief map use the same reverse-displacement shader as the original paper film.
 export async function createPaperPass(width, height) {
-  const renderer = await autoDetectRenderer({
+  const offscreen = typeof OffscreenCanvas !== 'undefined' &&
+    typeof OffscreenCanvas.prototype.transferToImageBitmap === 'function'
+    ? new OffscreenCanvas(width, height) : undefined;
+  const options = {
     preference: "webgl", width, height, resolution: 1,
     antialias: false, backgroundAlpha: 1, manageImports: true,
-  });
+  };
+  // Some WebKit versions support 2D offscreen canvases but only expose WebGL on DOM canvases.
+  const renderer = offscreen
+    ? await autoDetectRenderer({ ...options, canvas: offscreen }).catch(() => autoDetectRenderer(options))
+    : await autoDetectRenderer(options);
   if (!renderer.gl) {
     renderer.destroy(true);
     return null;
@@ -39,13 +46,21 @@ export async function createPaperPass(width, height) {
   });
   const mesh = new Mesh({ geometry, shader });
   const textures = new Map();
+  let frameBitmap;
   function textureFor(image) {
     let texture = textures.get(image);
     if (!texture) {
       texture = Texture.from(image, true);
       textures.set(image, texture);
-    } else if (image instanceof HTMLCanvasElement) {
-      texture.source.update();
+      if (textures.size > 8) {
+        const oldest = textures.keys().next().value;
+        textures.get(oldest).destroy(true);
+        textures.delete(oldest);
+      }
+    } else {
+      textures.delete(image);
+      textures.set(image, texture);
+      if (image instanceof HTMLCanvasElement) texture.source.update();
     }
     return texture.source;
   }
@@ -65,9 +80,15 @@ export async function createPaperPass(width, height) {
       shader.resources.art = textureFor(pigment);
       shader.resources.relief = textureFor(scene.relief);
       renderer.render(mesh);
+      if (offscreen && renderer.canvas === offscreen) {
+        frameBitmap?.close();
+        frameBitmap = offscreen.transferToImageBitmap();
+        return frameBitmap;
+      }
       return renderer.canvas;
     },
     destroy() {
+      frameBitmap?.close();
       mesh.destroy();
       geometry.destroy();
       shader.destroy();

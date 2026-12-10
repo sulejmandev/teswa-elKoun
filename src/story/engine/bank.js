@@ -1,4 +1,4 @@
-import { clamp, ease, mix } from "./paper-light.js";
+import { W, H, clamp, ease, mix } from "./paper-light.js";
 import { framing } from "./framing.js";
 import { surface } from "./assembly.js";
 
@@ -47,10 +47,10 @@ export function makeBanks(stage,parts,entrance,revision){
     const depth=mix(.50,1,ease(.18,.92,u));
     const k=mix(b.k,cam.k,depth);
     const x=mix(b.left,bx,depth),y=mix(b.top,by,depth);
-    ctx.drawImage(distant,x,y,distant.width*k,distant.height*k);
+    ctx.drawImage(distant,x,y,W*k,H*k);
     ctx.save();ctx.globalAlpha=1-ease(.55,.96,u);
-    ctx.drawImage(departing.figure,ax,ay,departing.figure.width*cam.k,departing.figure.height*cam.k);
+    ctx.drawImage(departing.figure,ax,ay,W*cam.k,H*cam.k);
     ctx.restore();
-    ctx.drawImage(nearby,x,y,nearby.width*k,nearby.height*k);
+    ctx.drawImage(nearby,x,y,W*k,H*k);
   };
 }
